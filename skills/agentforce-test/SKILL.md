@@ -7,6 +7,7 @@ metadata:
     - "agentforce-generate"
     - "agentforce-observe"
   version: "0.8"
+  owner: "Agentforce DX"
   domains: ["Agentforce"]
   cliTools:
     - tool: ["curl"]
@@ -22,6 +23,8 @@ metadata:
       visibility: "public"
     headless360Mcp:
       visibility: "public"
+id: agentforce-test
+source_origin: sf-skills
 ---
 
 # ADLC Test
@@ -269,7 +272,7 @@ testCases:
 - `expectedActions` is a **flat string array** with **Level 2 invocation names** (from `reasoning: actions:`), NOT Level 1 definition names (from `subagent: actions:`)
 - Action assertion uses **superset matching** -- test PASSES if actual actions include all expected
 - **Always add `expectedOutcome`** -- most reliable assertion type (LLM-as-judge)
-- For guardrail tests, omit `expectedTopic` and use `expectedOutcome` only. Filter out `topic_assertion` FAILURE for these (false negatives from empty assertion XML).
+- For guardrail tests, omit `expectedTopic` and use `expectedOutcome` only. Count only `output_validation` for these: empty topic and action assertions can FAIL.
 
 ### Deploy and Run
 
@@ -285,21 +288,7 @@ JOB_ID=$(python3 -c "import json; print(json.load(open('/tmp/run.json'))['result
 sf agent test results --json --job-id "$JOB_ID" --result-format json -o <org> | tee /tmp/results.json
 ```
 
-### Parse Results
-
-```bash
-python3 -c "
-import json
-data = json.load(open('/tmp/results.json'))
-for tc in data['result']['testCases']:
-    utterance = tc['inputs']['utterance'][:50]
-    results = {r['name']: r['result'] for r in tc.get('testResults', [])}
-    topic = results.get('topic_assertion', 'N/A')
-    action = results.get('action_assertion', 'N/A')
-    outcome = results.get('output_validation', 'N/A')
-    print(f'{utterance:<50} topic={topic:<6} action={action:<6} outcome={outcome}')
-"
-```
+**Activate the subject first** (`sf agent activate`): an inactive subject yields an empty run, no error.
 
 ### Topic Name Resolution
 
@@ -310,7 +299,14 @@ Topic names in Testing Center may differ from `.agent` file names. If assertions
 
 **Topic hash drift**: Runtime hash suffix changes after agent republish. Re-run discovery after each publish.
 
-See `references/batch-testing.md` for full YAML field reference, multi-turn examples, known bugs, and auto-generation from `.agent` files.
+### NGT Runner (`agentforce-studio`, beta, opt-in)
+
+> Default is legacy (`testing-center`). Read `references/ngt-batch-testing.md` first.
+
+- Opt in only if asked, NGT specs exist, or multi-agent handoffs need scoring; probe first, else legacy.
+- `name:` must equal `--api-name`; `description:` max 100 chars.
+- Multi-agent: every case needs `agent_handoff_match` **and** `topic_sequence_match`; one scorer set per suite.
+- A run can stay `IN_PROGRESS` ~15 min per failing evaluation column; keep polling (`references/troubleshooting.md`).
 
 ---
 

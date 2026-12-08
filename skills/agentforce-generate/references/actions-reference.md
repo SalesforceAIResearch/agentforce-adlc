@@ -117,6 +117,10 @@ AgentScript supports the following action types. Use the correct protocol for yo
 
 **Target Format**: `<type>://<DeveloperName>` (e.g., `apex://GetAccountInfo`, `prompt://Send_Email`)
 
+For `mcpTool`, do not build the target or the action block yourself. Get them
+from `sf agent mcp asset afscript`. See
+[MCP Tools in Agent Script](mcp-actions-in-agent-script.md).
+
 **Common Examples:**
 ```agentscript
 # Apex action
@@ -560,9 +564,9 @@ connection messaging:
 |---------|-------------|----------|
 | `messaging` | Chat/messaging channels; also the escalation-routing surface | Enhanced Chat, Web Chat, In-App; human escalation via `@utils.escalate` |
 | `customer_web_client` | Enhanced Chat v2 (ECv2) surface — the voice-capable connection ADLC authors | Voice agents, Agent Builder Preview (see [Voice Modality Reference](voice-modality-reference.md)) |
-| `telephony` | Voice/phone routing channel | Service Cloud Voice, phone support (channel attachment is UI-only) |
+| `telephony` | Voice/phone routing channel | Service Cloud Voice, phone support (channel attachment is headless via CLI — see [voice-telephony-cli.md](voice-telephony-cli.md)) |
 
-> **Voice agents** use `connection customer_web_client:` (ECv2) as the authored voice surface. `telephony` (Service Cloud Voice) is a real channel, but attaching a phone number / SIP endpoint is a UI-only step — see the voice reference. Do **not** author a `connection voice:` block; it does not exist.
+> **Voice agents** use `connection customer_web_client:` (ECv2) as the authored voice surface. `telephony` (Service Cloud Voice) is a real channel, and attaching a phone number is done **headless via the CLI** ([voice-telephony-cli.md](voice-telephony-cli.md)) — not a UI-only step. Do **not** author a `connection voice:` block; it does not exist.
 
 **CRITICAL**: Values like `"queue"`, `"skill"`, `"agent"` for `outbound_route_type` cause validation errors!
 
