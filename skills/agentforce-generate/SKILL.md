@@ -1,11 +1,13 @@
 ---
 name: agentforce-generate
-description: "Build, modify, audit, repair, optimize, debug, and deploy agents with Agentforce Agent Script. TRIGGER when: user creates, reviews, or changes .agent files or aiAuthoringBundle metadata; asks to fix AgentScript, audit an existing agent, run an AgentScript health check, common-pitfall review, or baseline-versus-candidate repair loop; changes a response, action, subagent, route, state flow, or Agent Spec; previews, debugs, deploys, publishes, or tests agents; uses sf agent generate/preview/publish/test; or manages Agentforce MCP servers, tools, assets, or authentication. DO NOT TRIGGER when: Apex, Flow, Prompt Template, Experience Cloud, or general Salesforce CLI work is unrelated to Agent Script; or the primary input is a production session or trace ID rather than an agent artifact."
+description: "Author, review, audit, repair, optimize, debug, and deploy Agentforce Agent Script (.agent) source and AiAuthoringBundle metadata. TRIGGER for source-code reviews and health checks, including read-only audits with no requested edits; changes to actions, subagents, routing, state, source model configuration (including HyperClassifier), grounding, responses, or Agent Specs; GenAiPlannerBundle-to-Agent-Script migrations; draft validation/preview; and Agentforce MCP setup. Keep source review in this skill even when the user asks only for findings. Use agentforce-observe for production session/trace analysis, agentforce-test for test-spec authoring and batch evaluation, and agentforce-bot-upgrade for Einstein Bot (BotDefinition/BotVersion) migration. Apex, Flow, Prompt Template, Experience Cloud, and general Salesforce CLI work belong here only when they support the Agent Script task."
 metadata:
   version: "0.11"
+  owner: "Agentforce DX"
   domains: ["Agentforce"]
   minApiVersion: "66.0"
   relatedSkills:
+    - "agentforce-bot-upgrade"
     - "agentforce-observe"
     - "agentforce-test"
     - "automation-flow-generate"
@@ -36,6 +38,8 @@ metadata:
       visibility: "public"
     headless360Mcp:
       visibility: "public"
+id: agentforce-generate
+source_origin: sf-skills
 ---
 
 # Agent Script Skill
@@ -176,7 +180,11 @@ task domain below as part of the same authoring lifecycle.
     cannot load, follow
     [AgentScript Compiler Setup](references/agentscript-toolchain.md), retry,
     and use its bounded npm/source fallback. Fix every severity-1 diagnostic
-    and rerun until clean. Report the provider and exact version or commit.
+    and rerun until clean. When a fix needs a value the org does not have yet,
+    such as a service agent's `access.default_agent_user`, keep the field with a
+    clearly marked placeholder and report it as unresolved; never comment out or
+    delete a required field to leave a diagnostic in place. Report the provider
+    and exact version or commit.
     Org access does not replace this cheap local pass. If both local setup paths
     fail, continue with target-org validation or a bounded static review and
     state **compiler not used** with the cause; do not stall the task or imply
@@ -203,6 +211,22 @@ bibliography. Follow only the applicable workflow and preserve any satisfied
 prerequisites. The normal lifecycle is design -> draft -> validate/preview ->
 explicitly approved release.
 
+### Choose a Grounding Library
+
+For a **new library of uploaded documents**, prefer **Data Library Express**
+for supported English documents. Read [Express Libraries](references/express-library-reference.md)
+for its limits, org availability, upload/indexing, retriever-action wiring and
+live verification **before** running traditional ADL prerequisites or commands.
+
+Preserve explicitly selected existing libraries and retrievers. For a selected
+Express library, follow the Express guide's reuse and append instructions. For
+Salesforce Knowledge articles, an existing custom retriever, or an explicitly
+selected traditional file library, use [Data Library](references/data-library-reference.md).
+A generic phrase such as "knowledge base" does not establish that Salesforce
+Knowledge articles exist. Report unavailable access or unsupported content;
+resolve the failed preflight or agree on a supported source. Do not silently
+substitute another library or convert documents into Knowledge articles.
+
 ### Create an Agent
 
 Use for a new agent or authoring bundle.
@@ -215,8 +239,17 @@ Use for a new agent or authoring bundle.
    reuse implementations, generate them, or leave placeholders.
 2. Read the applicable sections of [CLI for Agents](references/salesforce-cli-for-agents.md)
    and validate the target-org prerequisites before org work. For document
-   grounding, read [Data Library](references/data-library-reference.md). For a
-   voice agent, read [Voice Modality](references/voice-modality-reference.md)
+   grounding, follow [Choose a Grounding Library](#choose-a-grounding-library).
+   When the user requests agent-user provisioning, read
+   [Agent User Setup](references/agent-user-setup.md) and complete the applicable
+   discovery, assignment and verification steps within the requested scope.
+   Retain the executed commands and redacted results in the completion report:
+   selected org, exact agent user and Id, discovered permission set or license,
+   assignment, username-based readback, and readback filtered by both that
+   resolved user Id and the assigned permission name. Check the returned
+   `AssigneeId`, not a row count. Clearly label blocked or unperformed steps;
+   planned commands do not establish provisioned access.
+   For a voice agent, read [Voice Modality](references/voice-modality-reference.md)
    and [Voice Latency](references/voice-latency-heuristics.md).
 3. Generate the authoring bundle with Salesforce CLI. Edit the scaffolded
    `<ApiName>.agent` and preserve the matching `<ApiName>.bundle-meta.xml`.
@@ -291,7 +324,8 @@ state flow, grounding source, or modality.
    affected use case without forcing a full spec rewrite.
 2. Read [Core Language](references/agent-script-core-language.md) and only the
    feature references needed for the change. Preserve unrelated metadata,
-   contracts, formatting, and behavior.
+   contracts, formatting, and behavior. For grounding changes, follow
+   [Choose a Grounding Library](#choose-a-grounding-library).
 3. Edit the existing bundle in place. Generate action implementations only when
    explicitly requested.
 4. Compile locally and, when available, validate against the target org. Preview
@@ -332,6 +366,14 @@ change. Never invent unavailable action inputs, outputs, or model reasoning.
 3. Present the exact target org and version state. Obtain explicit user approval
    before publishing or activating.
 4. Publish, activate, and verify the user-facing agent only after approval.
+5. **Voice agents — wiring a telephony channel is a separate, opt-in step; never
+   auto-wire it.** Attaching a phone number creates real routing infrastructure
+   (flows, a queue, an active `MessagingChannel`) and consumes a provisioned
+   number, so do it only when the user **explicitly asks** and has supplied a
+   **provisioned phone number** (confirm it exists — do not assume or invent
+   one). If either is missing, stop and say what's needed. When both hold, attach
+   it headless via the CLI — do not send the user to Agent Builder. Follow
+   [Headless Telephony CLI](references/voice-telephony-cli.md).
 
 ### Delete or Rename an Agent
 
@@ -347,6 +389,25 @@ Use **agentforce-test** for test-spec design, security coverage, metadata
 creation, execution, and result analysis. First map the Agent Spec and all
 reachable routes/actions into coverage targets. Confirm before adding security
 tests or running tests that can invoke live actions.
+
+### Migrate a Legacy Agent to Agent Script
+
+User wants to upgrade a legacy `GenAiPlannerBundle` agent into an NGA `AiAuthoringBundle` (Agent Script) agent. May say "migrate my legacy agent", "upgrade to the new builder", "convert agent", "start migration", or mention `genAiPlannerBundle` / `aiAuthoringBundle` migration. (Distinct from Einstein **Bot** upgrades — this covers existing Agentforce **agents**. To convert an Einstein **Bot** into a new agent, use the **agentforce-bot-upgrade** skill instead.)
+
+#### Required Steps
+
+Read [Upgrade a Legacy Agent to Agent Script](references/upgrade-legacy-agent-to-agentscript.md) for the full workflow, exact commands, and the NGA-vs-legacy discriminator. In brief:
+
+1. **Set up the project** — **Confirm the target org via a selectable menu — never assume the default org** (show `sf org list`, mark the default, require an explicit pick). Confirm a DX project (create one if needed); run all retrieves from inside it.
+2. **Pick the legacy agent version** — Two-screen selection: choose the agent, then a **non-NGA** version. Exclude versions whose planner `PlannerType` is `Atlas__ConcurrentMultiAgentOrchestration` (already NGA).
+3. **Migrate via the Connect API** — POST the chosen `botVersionId` to `migrateAgentToNga`. Mutating call; confirm org + id first. Run it in a **subagent** so the large response (inline `agentScript`) does not bloat context — return only `bundleVersionApiName` (+ `conversionWarnings`, `agentResponse`).
+4. **Retrieve the new bundle** — Pull the `AiAuthoringBundle` into the project (by `bundleVersionApiName`, or map `bundleVersionId → fullName` as fallback).
+5. **Analyze, optimize, iterate** — The migration is a mechanical transform that ignores Agent Script primitives. Hand off to **Comprehend an Existing Agent**, then **Optimize an Agent**, then validate/preview.
+
+#### Reference Files
+
+1. [Upgrade a Legacy Agent to Agent Script](references/upgrade-legacy-agent-to-agentscript.md) — full step-by-step workflow, commands, and discriminator logic
+2. [Core Language](references/agent-script-core-language.md) — read the migrated `.agent` structure
 
 ### Optimize an Agent
 
@@ -364,6 +425,13 @@ Read [MCP Server Management](references/mcp-management-reference.md) before any
 MCP operation. Verify the target org, use `--json`, keep secrets off command
 lines, review tools before allowlisting, and require confirmation for destructive
 or consequential changes.
+
+To add MCP tools to an agent, read
+[MCP Tools in Agent Script](references/mcp-actions-in-agent-script.md). Get
+every MCP action block from `sf agent mcp asset afscript`. Never write an MCP
+action block by hand. With `--authoring-bundle <Agent_API_Name>` and
+`--subagent <name>`, the command writes the blocks into the `.agent` file for
+you.
 
 ## The Agent Spec
 
@@ -458,10 +526,12 @@ The Einstein Agent User lacks Data Cloud access. Two things to check, in order:
 - Validation, preview, and traces: [Validation & Debugging](references/agent-validation-and-debugging.md)
 - Deploy/publish/activate lifecycle: [Deploy Reference](references/deploy-reference.md)
 - Metadata lifecycle and publish troubleshooting: [Metadata & Lifecycle](references/agent-metadata-and-lifecycle.md)
-- ADL provisioning and wiring: [Data Library Reference](references/data-library-reference.md)
+- Express document libraries: [Express Libraries](references/express-library-reference.md)
+- Traditional ADL provisioning and wiring: [Data Library Reference](references/data-library-reference.md)
 - Agent access and permissions: [Agent Access Guide](references/agent-access-guide.md), [Agent User Setup](references/agent-user-setup.md)
 - Voice modality and telephony agents: [Voice Modality Reference](references/voice-modality-reference.md)
 - Safety review framework: [Safety Review](references/safety-review-reference.md)
 - Rubric and review scoring: [Scoring Rubric](references/scoring-rubric.md)
 - Optimization patterns: [Pattern 1 — Data Flow](references/optimization-pattern-1-data-flow.md), [Pattern 2 — Deterministic Logic](references/optimization-pattern-2-deterministic-logic.md), [Pattern 3 — Reference Syntax](references/optimization-pattern-3-reference-syntax.md), [Pattern 4 — Escalation](references/optimization-pattern-4-escalation.md)
 - MCP server registration and tool whitelisting: [MCP Server Management](references/mcp-management-reference.md)
+- MCP tools in an `.agent` file: [MCP Tools in Agent Script](references/mcp-actions-in-agent-script.md)
